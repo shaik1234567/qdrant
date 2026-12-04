@@ -107,6 +107,20 @@ impl TokensProcessor {
 
         // Handle ASCII folding (normalize accents)
         if *ascii_folding {
+            // Stopwords may be written with accents (e.g. German "für"), which folding would
+            // turn into a different word. Match them as written too. ASCII tokens are not
+            // changed by folding, so only other tokens need this extra check.
+            if !token_cow.is_ascii() && !stopwords_filter.is_empty() {
+                let is_stopword = if *lowercase {
+                    stopwords_filter.is_stopword(&token_cow.to_lowercase())
+                } else {
+                    stopwords_filter.is_stopword(&token_cow)
+                };
+                if is_stopword {
+                    return None;
+                }
+            }
+
             token_cow = super::ascii_folding::fold_to_ascii_cow(token_cow);
         }
 

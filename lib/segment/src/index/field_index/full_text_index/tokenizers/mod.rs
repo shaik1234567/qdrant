@@ -914,6 +914,52 @@ mod tests {
         assert_eq!(tokens_enabled, expected_enabled);
     }
 
+    /// Stopwords with diacritics (e.g. German "für", "über") must still be removed when ASCII
+    /// folding is enabled, which folds the token before the stopword check.
+    #[test]
+    fn test_ascii_folding_keeps_filtering_accented_stopwords() {
+        let text = "Brücke für den Hund über die Straße";
+
+        let tokenize = |ascii_folding: bool, stopwords: StopwordsInterface| {
+            let params = TextIndexParams {
+                memory: None,
+                r#type: TextIndexType::Text,
+                tokenizer: TokenizerType::Word,
+                min_token_len: None,
+                max_token_len: None,
+                lowercase: Some(true),
+                ascii_folding: Some(ascii_folding),
+                on_disk: None,
+                phrase_matching: None,
+                stopwords: Some(stopwords),
+                stemmer: None,
+                enable_hnsw: None,
+                scoring: None,
+                nested: None,
+            };
+            let tokenizer = Tokenizer::new_from_text_index_params(&params);
+            let mut tokens = Vec::new();
+            tokenizer.tokenize_doc(text, |token| tokens.push(token.to_string()));
+            tokens
+        };
+
+        // Without folding the accented stopwords are removed
+        assert_eq!(
+            tokenize(false, StopwordsInterface::Language(Language::German)),
+            ["brücke", "hund", "straße"],
+        );
+        // Folding must not make them reappear as "fur" and "uber"
+        assert_eq!(
+            tokenize(true, StopwordsInterface::Language(Language::German)),
+            ["brucke", "hund", "strasse"],
+        );
+        // The same holds for custom stopwords written with accents
+        assert_eq!(
+            tokenize(true, StopwordsInterface::new_custom(&["für", "über"])),
+            ["brucke", "den", "hund", "die", "strasse"],
+        );
+    }
+
     #[test]
     fn test_ascii_folding_prefix_tokenizer() {
         let text = "ação";
